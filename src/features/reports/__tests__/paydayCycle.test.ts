@@ -7,6 +7,10 @@ import {
   computeCycleProgress,
   formatCompactVnd,
   getDayOfWeekOffset,
+  isHistoricalReportingPeriod,
+  getReportingPeriodDisplayMonth,
+  getCycleMonthFromDisplayMonth,
+  formatReportingPeriodLabel,
 } from '../paydayCycle'
 
 describe('paydayCycle helpers', () => {
@@ -96,5 +100,58 @@ describe('paydayCycle helpers', () => {
     expect(getDayOfWeekOffset('2026-10-19')).toBe(0)
     // 2026-10-25 is a Sunday -> offset 6
     expect(getDayOfWeekOffset('2026-10-25')).toBe(6)
+  })
+
+  it('handles February, leap years, and 30/31-day months for both payday=1 and payday=19', () => {
+    // Leap year February 2024 with payDay=1 -> 29 days
+    const febLeap = getPaydayCycle('2024-02', 1)
+    expect(febLeap.startDate).toBe('2024-02-01')
+    expect(febLeap.endDate).toBe('2024-02-29')
+    expect(febLeap.totalDays).toBe(29)
+
+    // Non-leap year February 2025 with payDay=1 -> 28 days
+    const febNonLeap = getPaydayCycle('2025-02', 1)
+    expect(febNonLeap.startDate).toBe('2025-02-01')
+    expect(febNonLeap.endDate).toBe('2025-02-28')
+    expect(febNonLeap.totalDays).toBe(28)
+
+    // Payday=19 crossing February in leap year (2024-02-19 to 2024-03-18 = 29 days)
+    const leapPayday19 = getPaydayCycle('2024-02', 19)
+    expect(leapPayday19.startDate).toBe('2024-02-19')
+    expect(leapPayday19.endDate).toBe('2024-03-18')
+    expect(leapPayday19.totalDays).toBe(29)
+
+    // Payday=19 crossing 30-day November (2026-11-19 to 2026-12-18 = 30 days)
+    const novPayday19 = getPaydayCycle('2026-11', 19)
+    expect(novPayday19.startDate).toBe('2026-11-19')
+    expect(novPayday19.endDate).toBe('2026-12-18')
+    expect(novPayday19.totalDays).toBe(30)
+  })
+
+  it('detects historical vs ongoing reporting periods accurately across calendar month rollovers', () => {
+    // Ongoing Dec reporting period when today is 2026-12-01 (cycle: 2026-11-19 to 2026-12-18)
+    const ongoingDecCycle = getPaydayCycle('2026-11', 19)
+    expect(isHistoricalReportingPeriod(ongoingDecCycle, '2026-12-01')).toBe(false)
+    expect(isHistoricalReportingPeriod(ongoingDecCycle, '2026-12-18')).toBe(false)
+    expect(isHistoricalReportingPeriod(ongoingDecCycle, '2026-12-19')).toBe(true)
+
+    // Completed Nov reporting period when today is 2026-12-01 (cycle: 2026-10-19 to 2026-11-18)
+    const completedNovCycle = getPaydayCycle('2026-10', 19)
+    expect(isHistoricalReportingPeriod(completedNovCycle, '2026-11-18')).toBe(false)
+    expect(isHistoricalReportingPeriod(completedNovCycle, '2026-11-19')).toBe(true)
+    expect(isHistoricalReportingPeriod(completedNovCycle, '2026-12-01')).toBe(true)
+  })
+
+  it('maps display month and formats complete reporting period labels accurately', () => {
+    const novCycle = getPaydayCycle('2026-10', 19)
+    expect(getReportingPeriodDisplayMonth('2026-10', 19)).toBe('2026-11')
+    expect(getCycleMonthFromDisplayMonth('2026-11', 19)).toBe('2026-10')
+    expect(getReportingPeriodDisplayMonth('2026-11', 1)).toBe('2026-11')
+    expect(getCycleMonthFromDisplayMonth('2026-11', 1)).toBe('2026-11')
+
+    const label = formatReportingPeriodLabel('2026-10', novCycle, 19, 'en')
+    expect(label.title).toBe('November 2026')
+    expect(label.range).toContain('October 19, 2026')
+    expect(label.range).toContain('November 18, 2026')
   })
 })

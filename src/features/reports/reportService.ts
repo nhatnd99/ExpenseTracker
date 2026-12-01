@@ -16,9 +16,22 @@ import {
 } from '@/domain/dynamicBudgetCalculator'
 import { parseDateString, getTodayString } from '@/services/dateService'
 import { isBefore, isSameDay, isAfter } from 'date-fns'
-import { getPaydayCycle, computeCycleProgress, type PaydayCycle, type CycleBudgetProgress } from './paydayCycle'
+import {
+  getPaydayCycle,
+  computeCycleProgress,
+  isHistoricalReportingPeriod,
+  type PaydayCycle,
+  type CycleBudgetProgress,
+} from './paydayCycle'
 import { syncCycleSnapshots } from './snapshotService'
-import type { MonthId, DateString, ExpenseCategory } from '@/types/models'
+import {
+  resolveHistoricalPeriodConfig,
+  computeHistoricalFinancialSummary,
+  type HistoricalPeriodConfig,
+  type HistoricalFinancialSummary,
+} from './historicalBudgetService'
+import { categoryRecordRepository } from '@/repositories/categoryRecordRepository'
+import type { MonthId, DateString, ExpenseCategory, MonthlyAllocation } from '@/types/models'
 import type { EnrichedTransaction } from '@/features/transactions/transactionService'
 import { getEffectiveCycleTransactions } from '@/features/categories/categoryRecordService'
 
@@ -57,6 +70,10 @@ export interface CycleReportData {
   activeSpendingDays: number
   averageActiveLimit: number
   dailyLimitSnapshots: Record<DateString, number>
+  isHistorical: boolean
+  effectivePayDay: number
+  historicalConfig: HistoricalPeriodConfig
+  historicalSummary?: HistoricalFinancialSummary
 }
 
 export async function getCycleReportData(
@@ -64,17 +81,47 @@ export async function getCycleReportData(
   payDay: number = 19,
   todayStr?: DateString,
 ): Promise<CycleReportData> {
-  const cycle = getPaydayCycle(monthId, payDay)
+  const nowStr = todayStr || getTodayString()
 
-  // Fetch transactions and categories (both Expense and Budget categories merged)
-  const [rawTxs, expenseCategories, budgetCategories] = await Promise.all([
-    transactionRepository.findByDateRange(cycle.startDate, cycle.endDate),
+  // Resolve configuration & payday for this period cleanly (respecting historical snapshots/overrides)
+  let plan = null
+  let planAllocations: MonthlyAllocation[] = []
+  try {
+    plan = (await monthlyPlanRepository.findByMonth(monthId)) ?? null
+    if (plan) {
+      planAllocations = await allocationRepository.findByPlanId(plan.id)
+    }
+  } catch {
+    plan = null
+    planAllocations = []
+  }
+
+  const [expenseCategories, budgetCategories, allRecords] = await Promise.all([
     categoryRepository.findAll(),
     budgetCategoryRepository.findAll(),
+    categoryRecordRepository.findAll(),
   ])
 
+  const historicalConfig = await resolveHistoricalPeriodConfig({
+    monthId,
+    currentPayDay: payDay,
+    todayStr: nowStr,
+    plan,
+    planAllocations,
+    allBudgetCategories: budgetCategories,
+    allRecords,
+  })
+
+  const effectivePayDay = historicalConfig.payDay
+  const cycle = getPaydayCycle(monthId, effectivePayDay)
+  const isHistorical = isHistoricalReportingPeriod(cycle, nowStr)
+
+  const rawTxs = await transactionRepository.findByDateRange(cycle.startDate, cycle.endDate)
+
+  // Merge Expense categories + period-scoped Budget categories for transaction display
+  const activeBudgetCategories = isHistorical ? historicalConfig.categories : budgetCategories
   const mergedCategoryMap = new Map<string, ExpenseCategory>()
-  for (const c of budgetCategories) {
+  for (const c of activeBudgetCategories) {
     mergedCategoryMap.set(c.id, c)
   }
   for (const c of expenseCategories) {
@@ -121,19 +168,17 @@ export async function getCycleReportData(
     .filter((tx) => tx.type !== 'income')
     .reduce((sum, tx) => sum + tx.amountVnd, 0)
 
-  // 2. Fetch monthly plan budget (Daily Expenses budget: cat-expenses)
+  // 2. Compute Daily Expenses budget (cat-expenses) from resolved historical/current configuration
   let budgetVnd = 0
-  const plan = await monthlyPlanRepository.findByMonth(monthId)
-  if (plan && plan.incomeVnd > 0) {
-    const allocations = await allocationRepository.findByPlanId(plan.id)
-    const expenseAllocations = allocations.filter((a) => a.categoryId === 'cat-expenses')
-    const activeAllocations = expenseAllocations.length > 0 ? expenseAllocations : allocations
+  if (historicalConfig.incomeVnd > 0 && historicalConfig.allocations.length > 0) {
+    const expenseAllocations = historicalConfig.allocations.filter((a) => a.categoryId === 'cat-expenses')
+    const activeAllocations =
+      expenseAllocations.length > 0 ? expenseAllocations : historicalConfig.allocations
     if (activeAllocations.length > 0) {
-      budgetVnd = calculateTotalBudget(plan.incomeVnd, activeAllocations)
+      budgetVnd = calculateTotalBudget(historicalConfig.incomeVnd, activeAllocations)
     }
   }
 
-  const nowStr = todayStr || getTodayString()
   const todayDateObj = parseDateString(nowStr)
   const baseDailyLimit = cycle.totalDays > 0 ? Math.round(budgetVnd / cycle.totalDays) : 0
 
@@ -298,6 +343,15 @@ export async function getCycleReportData(
     })
     .sort((a, b) => b.totalVnd - a.totalVnd)
 
+  const historicalSummary = isHistorical
+    ? computeHistoricalFinancialSummary({
+        config: historicalConfig,
+        cycle,
+        transactions,
+        allRecords,
+      })
+    : undefined
+
   return {
     cycle,
     progress,
@@ -314,5 +368,9 @@ export async function getCycleReportData(
     activeSpendingDays,
     averageActiveLimit,
     dailyLimitSnapshots,
+    isHistorical,
+    effectivePayDay,
+    historicalConfig,
+    historicalSummary,
   }
 }

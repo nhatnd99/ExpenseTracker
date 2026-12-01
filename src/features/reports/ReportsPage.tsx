@@ -32,9 +32,16 @@ import {
   getDayOfWeekOffset,
   getCycleMonthForDate,
   shiftMonthId,
+  getReportingPeriodDisplayMonth,
+  getCycleMonthFromDisplayMonth,
+  formatReportingPeriodLabel,
 } from './paydayCycle'
 import type { CalendarDayData } from './types'
 import { DayDetailModal } from './components/DayDetailModal'
+import { HistoricalFinancialSummaryCard } from './components/HistoricalFinancialSummaryCard'
+import { HistoricalBudgetPlanSection } from './components/HistoricalBudgetPlanSection'
+import { HistoricalSpendingAnalysisSection } from './components/HistoricalSpendingAnalysisSection'
+import { EditHistoricalBudgetModal } from './components/EditHistoricalBudgetModal'
 
 export function ReportsPage() {
   const { t, i18n } = useTranslation()
@@ -56,6 +63,8 @@ export function ReportsPage() {
   const [selectedDate, setSelectedDate] = useState<DateString | null>(null)
   // 2. Transaction edit modal (editing a specific expense)
   const [editingTransaction, setEditingTransaction] = useState<EnrichedTransaction | null>(null)
+  // 3. Edit historical budget override modal
+  const [isEditHistoricalModalOpen, setIsEditHistoricalModalOpen] = useState<boolean>(false)
 
   // Reload report data for the selected cycle month
   const reloadCycleData = useCallback(async (month: string, pDay: number) => {
@@ -111,13 +120,17 @@ export function ReportsPage() {
     return getDayOfWeekOffset(data.cycle.startDate)
   }, [data])
 
-  // Formatted date range label (e.g. "19/10/2026 – 18/11/2026")
-  const formattedCycleRange = useMemo(() => {
-    if (!data) return ''
-    const [sy, sm, sd] = data.cycle.startDate.split('-')
-    const [ey, em, ed] = data.cycle.endDate.split('-')
-    return `${sd}/${sm}/${sy} – ${ed}/${em}/${ey}`
-  }, [data])
+  const effectivePayDay = data?.effectivePayDay ?? payDay
+
+  const displayMonth = useMemo(() => {
+    return getReportingPeriodDisplayMonth(selectedMonth, effectivePayDay)
+  }, [selectedMonth, effectivePayDay])
+
+  // Formatted title & complete reporting period range (e.g. "November 2026" + "October 19, 2026 – November 18, 2026")
+  const periodLabel = useMemo(() => {
+    if (!data) return { title: displayMonth, range: '' }
+    return formatReportingPeriodLabel(selectedMonth, data.cycle, effectivePayDay, i18n.language)
+  }, [data, selectedMonth, effectivePayDay, i18n.language, displayMonth])
 
   const handlePrevCycle = () => {
     setSelectedMonth((prev) => shiftMonthId(prev, -1))
@@ -246,27 +259,48 @@ export function ReportsPage() {
               <ChevronLeft className="h-5 w-5" />
             </button>
 
-            {/* Center Info: Cycle range & Month picker trigger */}
+            {/* Center Info: Cycle title, full reporting range & Month picker trigger */}
             <div className="relative flex-1 text-center px-1 min-w-0">
               <label htmlFor="cycle-month-picker" className="cursor-pointer group flex flex-col items-center justify-center">
-                <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-[var(--color-primary)] group-hover:underline truncate max-w-full">
-                  <CalendarRange className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{formattedCycleRange || selectedMonth}</span>
+                <div className="flex items-center justify-center gap-1.5 flex-wrap max-w-full">
+                  <CalendarRange className="h-3.5 w-3.5 text-[var(--color-primary)] shrink-0" />
+                  <span
+                    data-testid="report-period-title"
+                    className="text-sm font-extrabold text-[var(--color-text-primary)] group-hover:text-[var(--color-primary)] transition-colors truncate"
+                  >
+                    {periodLabel.title}
+                  </span>
+                  {data?.isHistorical && (
+                    <span
+                      data-testid="historical-period-badge"
+                      className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-primary-soft)] text-[var(--color-primary)] border border-[var(--color-primary)]/20 shrink-0"
+                    >
+                      {t('reports.historicalPeriodBadge', 'Báo cáo lịch sử')}
+                    </span>
+                  )}
                 </div>
+                {periodLabel.range && (
+                  <span
+                    data-testid="report-period-range"
+                    className="text-[11px] font-semibold text-[var(--color-primary)] group-hover:underline mt-0.5 truncate max-w-full"
+                  >
+                    {periodLabel.range}
+                  </span>
+                )}
                 <span className="text-[10px] text-[var(--color-text-muted)] mt-0.5">
-                  {payDay === 1
+                  {effectivePayDay === 1
                     ? t('reports.payDaySetting', 'Bắt đầu ngày 01')
-                    : `${t('reports.payDaySetting', 'Ngày bắt đầu')}: ${payDay}`}
+                    : `${t('reports.payDaySetting', 'Ngày bắt đầu')}: ${effectivePayDay}`}
                   {data ? ` • ${data.cycle.totalDays} ${t('common.days', 'ngày')}` : ''}
                 </span>
               </label>
               <input
                 id="cycle-month-picker"
                 type="month"
-                value={selectedMonth}
+                value={displayMonth}
                 onChange={(e) => {
                   if (e.target.value) {
-                    setSelectedMonth(e.target.value)
+                    setSelectedMonth(getCycleMonthFromDisplayMonth(e.target.value, payDay))
                   }
                 }}
                 className="absolute inset-0 opacity-0 cursor-pointer w-full h-full text-base"
@@ -305,8 +339,26 @@ export function ReportsPage() {
           </div>
         ) : (
           <>
-            {/* 1. Summary & Progress Status Board */}
-            <div className="rounded-3xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 sm:p-5 shadow-2xs space-y-3.5 transition-colors">
+            {data.isHistorical && data.historicalSummary ? (
+              <>
+                {/* Section 2: Historical Monthly Financial Summary */}
+                <HistoricalFinancialSummaryCard summary={data.historicalSummary} />
+
+                {/* Section 3: Historical Monthly Budget Plan (Reused Settings Layout, Read-Only + Override) */}
+                <HistoricalBudgetPlanSection
+                  summary={data.historicalSummary}
+                  onEditHistoricalBudget={() => setIsEditHistoricalModalOpen(true)}
+                />
+
+                {/* Section 4: Spending Analysis (Budget vs Actual) */}
+                <HistoricalSpendingAnalysisSection summary={data.historicalSummary} />
+              </>
+            ) : (
+              /* Current Ongoing Cycle: Existing Summary & Progress Status Board */
+              <div
+                data-testid="current-cycle-summary"
+                className="rounded-3xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 sm:p-5 shadow-2xs space-y-3.5 transition-colors"
+              >
               {/* Header: Title & Progress Badge */}
               <div className="flex items-center justify-between text-xs">
                 <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[var(--color-text-muted)] text-[11px]">
@@ -438,9 +490,10 @@ export function ReportsPage() {
                   </span>
                 </span>
               </div>
-            </div>
+              </div>
+            )}
 
-            {/* 2. Interactive Calendar Grid View */}
+            {/* Interactive Calendar Grid View (Preserved for both Current & Historical Periods) */}
             <div className="rounded-3xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 sm:p-4 shadow-2xs space-y-3 transition-colors">
               <div className="flex items-center justify-between px-1">
                 <div>
@@ -604,6 +657,18 @@ export function ReportsPage() {
           initialTransaction={editingTransaction}
           onSubmit={handleUpdateExpense}
           onDelete={handleDeleteExpense}
+        />
+      )}
+
+      {/* Historical Budget Override Modal */}
+      {data?.isHistorical && isEditHistoricalModalOpen && (
+        <EditHistoricalBudgetModal
+          key={`${selectedMonth}-${data.historicalConfig.updatedAt}`}
+          isOpen={isEditHistoricalModalOpen}
+          onClose={() => setIsEditHistoricalModalOpen(false)}
+          config={data.historicalConfig}
+          periodTitle={periodLabel.title}
+          onSaved={() => reloadCycleData(selectedMonth, payDay)}
         />
       )}
     </PageContainer>

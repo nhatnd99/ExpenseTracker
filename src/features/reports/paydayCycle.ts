@@ -206,6 +206,69 @@ export function formatCompactVnd(amount: number): string {
 }
 
 /**
+ * Returns true strictly when a reporting period has completely ended prior to todayStr.
+ * Ongoing periods (even after a calendar month rollover) return false.
+ */
+export function isHistoricalReportingPeriod(
+  cycle: Pick<PaydayCycle, 'endDate'>,
+  todayStr: DateString = getTodayString(),
+): boolean {
+  return Boolean(cycle.endDate) && cycle.endDate < todayStr
+}
+
+/**
+ * Returns the human-facing display month ("YYYY-MM") for a cycle.
+ * - payDay === 1: matches start month (e.g. "2026-11" -> Nov 1–30, 2026 -> "2026-11").
+ * - payDay > 1: matches ending month (e.g. "2026-10" with payDay 19 -> Oct 19–Nov 18 -> "2026-11").
+ */
+export function getReportingPeriodDisplayMonth(monthId: MonthId, payDay: number = 1): MonthId {
+  const safePayDay = Math.min(28, Math.max(1, Math.floor(payDay)))
+  return safePayDay === 1 ? monthId : shiftMonthId(monthId, 1)
+}
+
+/**
+ * Inverse of getReportingPeriodDisplayMonth: converts a user-picked display month ("YYYY-MM")
+ * back to the canonical cycle start MonthId.
+ */
+export function getCycleMonthFromDisplayMonth(displayMonth: MonthId, payDay: number = 1): MonthId {
+  const safePayDay = Math.min(28, Math.max(1, Math.floor(payDay)))
+  return safePayDay === 1 ? displayMonth : shiftMonthId(displayMonth, -1)
+}
+
+/**
+ * Formats a reporting period's human-readable month title and full start–end date range.
+ */
+export function formatReportingPeriodLabel(
+  monthId: MonthId,
+  cycle: Pick<PaydayCycle, 'startDate' | 'endDate'>,
+  payDay: number = 1,
+  language: string = 'en',
+): { title: string; range: string } {
+  const displayMonth = getReportingPeriodDisplayMonth(monthId, payDay)
+  const [dispY, dispM] = displayMonth.split('-').map(Number)
+  const locale = language.startsWith('vi') ? 'vi-VN' : 'en-US'
+
+  const titleDate = new Date(dispY, dispM - 1, 1)
+  const rawTitle = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(titleDate)
+  const title = rawTitle.charAt(0).toUpperCase() + rawTitle.slice(1)
+
+  const [sy, sm, sd] = cycle.startDate.split('-').map(Number)
+  const [ey, em, ed] = cycle.endDate.split('-').map(Number)
+  const dateFormatter = new Intl.DateTimeFormat(locale, {
+    month: 'long',
+    day: 'numeric',
+    year: 'numeric',
+  })
+  const startFormatted = dateFormatter.format(new Date(sy, sm - 1, sd))
+  const endFormatted = dateFormatter.format(new Date(ey, em - 1, ed))
+
+  return {
+    title,
+    range: `${startFormatted} – ${endFormatted}`,
+  }
+}
+
+/**
  * Returns the Monday-based day of week offset for a date (0 = Monday, ..., 6 = Sunday).
  * Useful for grid alignment so that dates fall on their exact day of the week.
  */

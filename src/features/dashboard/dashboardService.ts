@@ -16,13 +16,20 @@ import {
   calculateTotalExcludedBills,
 } from '@/domain/dashboardCalculator'
 import { getPaydayCycle, type PaydayCycle } from '@/features/reports/paydayCycle'
-import type { MonthId, MonthlyBudgetSummary, DailyBudgetStatus, DateString, Transaction, ExpenseCategory } from '@/types/models'
+import {
+  resolveHistoricalPeriodConfig,
+  computeHistoricalFinancialSummary,
+  type HistoricalFinancialSummary,
+} from '@/features/reports/historicalBudgetService'
+import { categoryRecordRepository } from '@/repositories/categoryRecordRepository'
+import type { MonthId, MonthlyBudgetSummary, DailyBudgetStatus, DateString, Transaction, ExpenseCategory, MonthlyPlan, MonthlyAllocation } from '@/types/models'
 import type { EnrichedTransaction } from '@/features/transactions/transactionService'
 import { getTodayString, compareTransactionsDesc } from '@/services/dateService'
 import { getEffectiveCycleTransactions } from '@/features/categories/categoryRecordService'
 
 export interface DashboardData {
   summary: MonthlyBudgetSummary
+  overview: HistoricalFinancialSummary
   dailyStatuses: DailyBudgetStatus[]
   todayStatus: DailyBudgetStatus | null
   recentTransactions: EnrichedTransaction[]
@@ -33,25 +40,52 @@ export interface DashboardData {
 
 /**
  * Loads all data required to render the dashboard for a given month and custom payday cycle.
- * Returns null if no monthly plan exists for the specified month.
+ * Returns null if no monthly plan or period configuration exists for the specified month.
  */
 export async function getDashboardData(
   month: MonthId,
   payDay: number = 1,
   todayStr?: DateString,
 ): Promise<DashboardData | null> {
-  const plan = await monthlyPlanRepository.findByMonth(month)
-  if (!plan) return null
+  const activeToday = todayStr ?? getTodayString()
 
-  const cycle = getPaydayCycle(month, payDay)
-  const [rawTransactions, expenseCategories, budgetCategories] = await Promise.all([
-    transactionRepository.findByDateRange(cycle.startDate, cycle.endDate),
+  let plan: MonthlyPlan | undefined
+  let planAllocations: MonthlyAllocation[] = []
+  try {
+    plan = await monthlyPlanRepository.findByMonth(month)
+    if (plan) {
+      planAllocations = await allocationRepository.findByPlanId(plan.id)
+    }
+  } catch {
+    plan = undefined
+    planAllocations = []
+  }
+
+  const [expenseCategories, budgetCategories, allRecords] = await Promise.all([
     categoryRepository.findAll(),
     budgetCategoryRepository.findAll(),
+    categoryRecordRepository.findAll(),
   ])
 
+  const periodConfig = await resolveHistoricalPeriodConfig({
+    monthId: month,
+    currentPayDay: payDay,
+    todayStr: activeToday,
+    plan: plan ?? null,
+    planAllocations,
+    allBudgetCategories: budgetCategories,
+    allRecords,
+  })
+
+  if (!plan && periodConfig.incomeVnd <= 0 && periodConfig.allocations.length === 0) {
+    return null
+  }
+
+  const cycle = getPaydayCycle(month, periodConfig.payDay)
+  const rawTransactions = await transactionRepository.findByDateRange(cycle.startDate, cycle.endDate)
+
   const mergedCategoryMap = new Map<string, ExpenseCategory>()
-  for (const c of budgetCategories) {
+  for (const c of periodConfig.categories) {
     mergedCategoryMap.set(c.id, c)
   }
   for (const c of expenseCategories) {
@@ -60,25 +94,55 @@ export async function getDashboardData(
   }
   const categories = Array.from(mergedCategoryMap.values())
 
+  const effectivePlanId = plan?.id ?? `period-${month}`
   const transactions = await getEffectiveCycleTransactions(
     rawTransactions,
     categories,
     cycle.startDate,
     cycle.endDate,
-    plan.id,
+    effectivePlanId,
   )
 
   const categoryMap = mergedCategoryMap
   const totalSpentVnd = calculateTotalMonthlySpent(transactions)
   const totalExcludedBills = calculateTotalExcludedBills(transactions)
 
-  const allocations = await allocationRepository.findByPlanId(plan.id)
+  const enrichedTransactions: EnrichedTransaction[] = transactions.map((tx) => {
+    const cat = categoryMap.get(tx.categoryId)
+    return {
+      ...tx,
+      categoryName: cat?.name ?? 'Expense',
+      categoryIcon: cat?.icon ?? '💸',
+    }
+  })
 
-  // Separate expense allocations from savings/investments if configured
-  const expenseAllocations = allocations.filter((a) => a.categoryId === 'cat-expenses')
-  const activeAllocations = expenseAllocations.length > 0 ? expenseAllocations : allocations
+  const overview = computeHistoricalFinancialSummary({
+    config: periodConfig,
+    cycle,
+    transactions: enrichedTransactions,
+    allRecords,
+  })
 
-  const baseSummary = buildMonthlyBudgetSummary(plan, activeAllocations, totalSpentVnd)
+  // Preserve Daily Expenses budget specifically for Safe-to-Spend Today & daily status calculations
+  const activePlan: MonthlyPlan = plan ?? {
+    id: effectivePlanId,
+    month,
+    incomeVnd: periodConfig.incomeVnd,
+    createdAt: periodConfig.updatedAt,
+    updatedAt: periodConfig.updatedAt,
+  }
+  const activeAllocations: MonthlyAllocation[] = periodConfig.allocations.map((a, idx) => ({
+    id: `alloc-${idx}-${a.categoryId}`,
+    monthlyPlanId: activePlan.id,
+    categoryId: a.categoryId,
+    allocationPercent: a.allocationPercent,
+    createdAt: activePlan.createdAt,
+    updatedAt: activePlan.updatedAt,
+  }))
+  const expenseAllocations = activeAllocations.filter((a) => a.categoryId === 'cat-expenses')
+  const dailyOnlyAllocations = expenseAllocations.length > 0 ? expenseAllocations : activeAllocations
+
+  const baseSummary = buildMonthlyBudgetSummary(activePlan, dailyOnlyAllocations, totalSpentVnd)
   const dailyBudgetVnd = calculateDailyBudget(baseSummary.totalExpenseBudgetVnd, cycle.totalDays)
   const summary: MonthlyBudgetSummary = {
     ...baseSummary,
@@ -95,7 +159,6 @@ export async function getDashboardData(
     transactions,
   )
 
-  const activeToday = todayStr ?? getTodayString()
   const todaySpent = calculateSpentToday(transactions, activeToday)
   const todayRemaining = dailyBudgetVnd - todaySpent
   const todayStatus: DailyBudgetStatus = {
@@ -107,16 +170,17 @@ export async function getDashboardData(
   }
 
   // Sort descending by date, then by creation/transactionDate
-  const sortedTxs = [...transactions].sort(compareTransactionsDesc)
+  const sortedTxs = [...enrichedTransactions].sort(compareTransactionsDesc)
+  const recentTransactions: EnrichedTransaction[] = sortedTxs.slice(0, 5)
 
-  const recentTransactions: EnrichedTransaction[] = sortedTxs.slice(0, 5).map((tx) => {
-    const cat = categoryMap.get(tx.categoryId)
-    return {
-      ...tx,
-      categoryName: cat?.name ?? 'Expense',
-      categoryIcon: cat?.icon ?? '💸',
-    }
-  })
-
-  return { summary, dailyStatuses, todayStatus, recentTransactions, cycle, totalExcludedBills, transactions }
+  return {
+    summary,
+    overview,
+    dailyStatuses,
+    todayStatus,
+    recentTransactions,
+    cycle,
+    totalExcludedBills,
+    transactions,
+  }
 }

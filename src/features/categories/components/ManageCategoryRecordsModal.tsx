@@ -50,13 +50,20 @@ export const ManageCategoryRecordsModal: React.FC<ManageCategoryRecordsModalProp
     () => initialMonth || currentMonthId,
   )
 
+  const getDefaultDateForMonth = useCallback(
+    (month: string) => (todayStr.startsWith(month) ? todayStr : `${month}-01`),
+    [todayStr],
+  )
+
   const [records, setRecords] = useState<CategoryRecord[]>([])
   const [loading, setLoading] = useState<boolean>(true)
 
   // Form states
   const [recordName, setRecordName] = useState('')
   const [amount, setAmount] = useState('')
-  const [date, setDate] = useState(todayStr)
+  const [date, setDate] = useState(() =>
+    getDefaultDateForMonth(initialMonth || currentMonthId),
+  )
   const [note, setNote] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -116,7 +123,7 @@ export const ManageCategoryRecordsModal: React.FC<ManageCategoryRecordsModalProp
     setEditingId(null)
     setRecordName('')
     setAmount('')
-    setDate(todayStr)
+    setDate(getDefaultDateForMonth(selectedMonth))
     setNote('')
     setFormError(null)
   }
@@ -163,7 +170,7 @@ export const ManageCategoryRecordsModal: React.FC<ManageCategoryRecordsModalProp
         await categoryRecordRepository.create(newRecord)
         setRecordName('')
         setAmount('')
-        setDate(todayStr)
+        setDate(getDefaultDateForMonth(selectedMonth))
         setNote('')
       }
       await loadRecords()

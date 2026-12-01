@@ -45,6 +45,10 @@ import { categoryRecordRepository } from '@/repositories/categoryRecordRepositor
 import { BudgetCategoryModal } from './components/BudgetCategoryModal'
 import type { BudgetCategoryChangeEvent } from './components/BudgetCategoryManagement'
 import { ManageCategoryRecordsModal } from '@/features/categories/components/ManageCategoryRecordsModal'
+import {
+  ensureBaselineDefaultVersionRecorded,
+  recordDefaultBudgetConfigVersion,
+} from '@/features/reports/historicalBudgetService'
 
 export function SettingsPage() {
   const { t } = useTranslation()
@@ -345,6 +349,7 @@ export function SettingsPage() {
 
   // Handle Fixed Bills modal save
   const handleSaveFixedBills = (updatedBills: FixedBillItem[]) => {
+    const previousBills = fixedBills
     setFixedBills(updatedBills)
     try {
       localStorage.setItem(`budget_fixed_bills_${currentCycleMonth}`, JSON.stringify(updatedBills))
@@ -352,6 +357,26 @@ export function SettingsPage() {
     } catch {
       // ignore
     }
+    const currentAllocs = [
+      { categoryId: 'cat-expenses', allocationPercent: dailyPercent },
+      { categoryId: 'cat-fixed', allocationPercent: fixedBillsPercent },
+      { categoryId: 'cat-savings', allocationPercent: savingsPercent },
+      ...customItems.map((c) => ({ categoryId: c.id, allocationPercent: c.percent })),
+    ]
+    void ensureBaselineDefaultVersionRecorded(currentCycleMonth, {
+      payDay,
+      incomeVnd: income,
+      allocations: currentAllocs,
+      fixedBills: previousBills,
+    }).then(() =>
+      recordDefaultBudgetConfigVersion({
+        effectiveFromMonth: currentCycleMonth,
+        payDay: selectedPayDay,
+        incomeVnd: income,
+        allocations: currentAllocs,
+        fixedBills: updatedBills,
+      }),
+    )
   }
 
   // Handle Save Budget Plan (Independent Form Submit)
@@ -408,6 +433,13 @@ export function SettingsPage() {
       ]
 
       const safeIncome = Math.max(0, Math.round(income))
+      // Snapshot prior default configuration so earlier completed cycles remain unaffected
+      await ensureBaselineDefaultVersionRecorded(currentCycleMonth, {
+        payDay,
+        incomeVnd: initialValues?.income ?? safeIncome,
+        fixedBills,
+      })
+
       // Always save for this month AND set as default template for all subsequent months
       await saveMonthlyPlan(
         {
@@ -417,6 +449,14 @@ export function SettingsPage() {
         },
         true,
       )
+
+      await recordDefaultBudgetConfigVersion({
+        effectiveFromMonth: currentCycleMonth,
+        payDay: selectedPayDay,
+        incomeVnd: safeIncome,
+        allocations,
+        fixedBills,
+      })
 
       if (selectedPayDay !== payDay) {
         setPayDay(selectedPayDay)
@@ -453,6 +493,27 @@ export function SettingsPage() {
 
   // Handle Save Payday Independently (Independent Action)
   const handleSavePayday = () => {
+    const previousPayDay = payDay
+    const currentAllocs = [
+      { categoryId: 'cat-expenses', allocationPercent: dailyPercent },
+      { categoryId: 'cat-fixed', allocationPercent: fixedBillsPercent },
+      { categoryId: 'cat-savings', allocationPercent: savingsPercent },
+      ...customItems.map((c) => ({ categoryId: c.id, allocationPercent: c.percent })),
+    ]
+    void ensureBaselineDefaultVersionRecorded(currentCycleMonth, {
+      payDay: previousPayDay,
+      incomeVnd: income,
+      allocations: currentAllocs,
+      fixedBills,
+    }).then(() =>
+      recordDefaultBudgetConfigVersion({
+        effectiveFromMonth: currentCycleMonth,
+        payDay: selectedPayDay,
+        incomeVnd: income,
+        allocations: currentAllocs,
+        fixedBills,
+      }),
+    )
     setPayDay(selectedPayDay)
     setInitialValues((prev) => (prev ? { ...prev, payDay: selectedPayDay } : null))
     setPaydaySaveSuccess(true)
@@ -792,7 +853,20 @@ export function SettingsPage() {
                   <button
                     type="button"
                     data-testid="budget-manage-categories-btn"
-                    onClick={() => setIsCategoryModalOpen(true)}
+                    onClick={() => {
+                      void ensureBaselineDefaultVersionRecorded(currentCycleMonth, {
+                        payDay,
+                        incomeVnd: income,
+                        allocations: [
+                          { categoryId: 'cat-expenses', allocationPercent: dailyPercent },
+                          { categoryId: 'cat-fixed', allocationPercent: fixedBillsPercent },
+                          { categoryId: 'cat-savings', allocationPercent: savingsPercent },
+                          ...customItems.map((c) => ({ categoryId: c.id, allocationPercent: c.percent })),
+                        ],
+                        fixedBills,
+                      })
+                      setIsCategoryModalOpen(true)
+                    }}
                     className="w-full py-2.5 px-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-xs font-bold text-[var(--color-text-secondary)] hover:text-[var(--color-primary)] hover:bg-[var(--color-border)] active:scale-[0.99] transition-all flex items-center justify-center gap-2 cursor-pointer box-border"
                     title={t('transactions.categoryManagerTitle', 'Quản Lý Danh Mục')}
                   >
