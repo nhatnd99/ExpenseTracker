@@ -227,4 +227,90 @@ describe('dashboardService - Total Monthly Budget Overview (All 12 Scenarios)', 
     expect(res.overview.paidFixedBillsVnd).toBe(4_000_000)
     expect(res.summary.totalExpenseBudgetVnd).toBe(6_000_000)
   })
+
+  it('excludes future-dated transactions beyond todayStr and handles zero transactions / zero configured buckets', async () => {
+    mockPlan('2026-11', 10_000_000, [
+      { categoryId: 'cat-expenses', allocationPercent: 50 },
+      { categoryId: 'cat-fixed', allocationPercent: 30 },
+      { categoryId: 'cat-savings', allocationPercent: 20 },
+    ])
+    localStorage.setItem('budget_fixed_bills_2026-11', '[]')
+
+    // Only a future-dated transaction inside the cycle after todayStr ('2026-12-01')
+    vi.spyOn(transactionRepository, 'findByDateRange').mockResolvedValue([
+      {
+        id: 'tx-future',
+        monthlyPlanId: 'plan-2026-11',
+        categoryId: 'cat-expenses',
+        amountVnd: 900_000,
+        date: '2026-12-10',
+        type: 'expense',
+        status: 'cleared',
+        createdAt: '',
+        updatedAt: '',
+      } as Transaction,
+    ])
+
+    const res = (await getDashboardData('2026-11', 19, '2026-12-01'))!
+    expect(res.overview.actualDailyExpensesSpentVnd).toBe(0)
+    expect(res.overview.totalActualSpendingVnd).toBe(0)
+    expect(res.overview.remainingDailyBudgetVnd).toBe(5_000_000)
+    expect(res.periodTransactionCount).toBe(0)
+    expect(res.recentTransactions).toHaveLength(0)
+
+    const fixedCat = res.overview.categories.find((c) => c.isFixedBills)!
+    expect(fixedCat.billBuckets).toEqual([])
+    expect(fixedCat.paidBillsVnd).toBe(0)
+    expect(fixedCat.unpaidBillsVnd).toBe(0)
+  })
+
+  it('computes 2-decimal spending progress and handles fully paid vs unpaid Fixed Bills buckets', async () => {
+    mockPlan('2026-11', 11_500_000, [
+      { categoryId: 'cat-expenses', allocationPercent: 45 }, // 5,175,000
+      { categoryId: 'cat-fixed', allocationPercent: 35 },    // 4,025,000
+      { categoryId: 'cat-savings', allocationPercent: 20 },  // 2,300,000
+    ])
+    localStorage.setItem(
+      'budget_fixed_bills_2026-11',
+      JSON.stringify([
+        {
+          id: 'fb-rent',
+          name: 'Rent',
+          amountVnd: 2_000_000,
+          paymentHistory: { '2026-11': { status: 'PAID', paidAt: '2026-11-20T00:00:00Z' } },
+        },
+        {
+          id: 'fb-power',
+          name: 'Electricity',
+          amountVnd: 800_000,
+          paymentHistory: { '2026-11': { status: 'UNPAID', paidAt: null } },
+        },
+      ]),
+    )
+    vi.spyOn(transactionRepository, 'findByDateRange').mockResolvedValue([
+      {
+        id: 'tx-daily',
+        monthlyPlanId: 'plan-2026-11',
+        categoryId: 'cat-expenses',
+        amountVnd: 2_100_000,
+        date: '2026-11-25',
+        type: 'expense',
+        status: 'cleared',
+        createdAt: '',
+        updatedAt: '',
+      } as Transaction,
+    ])
+
+    const res = (await getDashboardData('2026-11', 19, '2026-12-01'))!
+    const dailyCat = res.overview.categories.find((c) => c.categoryId === 'cat-expenses')!
+    expect(dailyCat.allocatedVnd).toBe(5_175_000)
+    expect(dailyCat.actualSpentVnd).toBe(2_100_000)
+    expect(dailyCat.remainingVnd).toBe(3_075_000)
+    expect(dailyCat.spendingProgressPercent).toBe(40.58)
+
+    const fixedCat = res.overview.categories.find((c) => c.isFixedBills)!
+    expect(fixedCat.billBuckets).toHaveLength(2)
+    expect(fixedCat.billBuckets![0]).toMatchObject({ allocatedVnd: 2_000_000, paidVnd: 2_000_000, unpaidVnd: 0 })
+    expect(fixedCat.billBuckets![1]).toMatchObject({ allocatedVnd: 800_000, paidVnd: 0, unpaidVnd: 800_000 })
+  })
 })

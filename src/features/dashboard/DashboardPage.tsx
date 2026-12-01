@@ -2,7 +2,6 @@ import { useEffect, useState, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
-  Wallet,
   WalletCards,
   PlusCircle,
   SlidersHorizontal,
@@ -10,9 +9,9 @@ import {
   TrendingUp,
   TrendingDown,
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
   Calendar,
-  Receipt,
   Sparkles,
 } from 'lucide-react'
 import { PageContainer } from '@/components/layout/PageContainer'
@@ -22,6 +21,7 @@ import { formatVnd, getTodayString } from '@/services/dateService'
 import { getCycleMonthForDate } from '@/features/reports/paydayCycle'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useDynamicBudget } from './hooks/useDynamicBudget'
+import { MonthlyBudgetOverviewSection } from './components/MonthlyBudgetOverviewSection'
 
 export function DashboardPage() {
   const { t } = useTranslation()
@@ -102,255 +102,29 @@ export function DashboardPage() {
     )
   }
 
-  const { summary, overview, todayStatus } = data
-  const allocationBarWidth = Math.min(100, Math.max(0, overview.allocationPercentOfIncome))
-  const isOverAllocated = overview.totalAllocatedVnd > overview.monthlyIncomeVnd
-  const spendingBarWidth = Math.min(100, Math.max(0, overview.spendingPercentOfAllocated))
-  const isOverAllocatedSpending =
-    overview.totalAllocatedVnd > 0 && overview.totalActualSpendingVnd > overview.totalAllocatedVnd
-
-  const fixedBillsDetail = overview.categories.find((c) => c.isFixedBills)
-  const billBuckets = fixedBillsDetail?.billBuckets ?? []
-  const paidBillCount = billBuckets.filter((b) => b.status === 'PAID').length
-  const totalBillCount = billBuckets.length
-  const totalBillsBucketAmount = overview.paidFixedBillsVnd + overview.unpaidFixedBillsVnd
-  const fixedBillsPaidPercent =
-    totalBillsBucketAmount > 0
-      ? Math.min(100, Math.round((overview.paidFixedBillsVnd / totalBillsBucketAmount) * 100))
-      : 0
-
-  const formatSignedVnd = (val: number) =>
-    val < 0 ? `-${formatVnd(Math.abs(val))}` : formatVnd(val)
+  const { overview, todayStatus, recentTransactions, periodTransactionCount } = data
+  const todaySpent = todayStatus?.spentVnd ?? 0
+  const startOfDayAllowance = Math.max(
+    0,
+    Math.round((dynamicBudget.remainingBudget + todaySpent) / Math.max(1, dynamicBudget.remainingDays)),
+  )
+  const dailyProgressPercent =
+    startOfDayAllowance > 0
+      ? Math.min(100, Math.round((todaySpent / startOfDayAllowance) * 100))
+      : todaySpent > 0
+        ? 100
+        : 0
+  const isDailyWarning =
+    dynamicBudget.isOnTrack && startOfDayAllowance > 0 && todaySpent >= startOfDayAllowance * 0.8 && todaySpent <= startOfDayAllowance
 
   return (
     <PageContainer title={t('app.dashboard')}>
       <div className="space-y-4">
-        {/* Monthly Budget Overview Card */}
-        <div
-          data-testid="dashboard-monthly-budget-card"
-          className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-850 to-blue-950 p-5 sm:p-6 text-white shadow-xl border border-slate-800/80 space-y-4"
+        {/* SECTION 1: Hôm nay bạn có thể tiêu (Safe-to-Spend Today - Primary Daily Indicator) */}
+        <section
+          data-testid="dashboard-safe-to-spend-section"
+          className="rounded-3xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 sm:p-5 shadow-2xs transition-colors space-y-3.5"
         >
-          {/* Header: Title, Reporting Period, Edit Plan */}
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/10 text-blue-400 shrink-0">
-                <Wallet className="h-4 w-4" />
-              </div>
-              <div className="min-w-0">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-300 block truncate">
-                  {t('dashboard.monthlyBudget')}
-                </span>
-                <span
-                  data-testid="dashboard-reporting-period"
-                  className="text-[11px] text-blue-300/90 font-medium font-mono"
-                >
-                  {data.cycle
-                    ? `${data.cycle.startDate.slice(8)}/${data.cycle.startDate.slice(5, 7)} – ${data.cycle.endDate.slice(8)}/${data.cycle.endDate.slice(5, 7)}`
-                    : summary.month}
-                </span>
-              </div>
-            </div>
-            <Link
-              to="/settings"
-              className="text-xs font-medium text-blue-400 transition-colors hover:text-blue-300 shrink-0"
-            >
-              {t('dashboard.editPlan')} →
-            </Link>
-          </div>
-
-          {/* Primary Financial Summary: Total Monthly Income & Total Allocated Budget */}
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <div className="min-w-0">
-              <p className="text-[11px] text-slate-400 font-medium truncate">
-                {t('dashboard.totalMonthlyIncome', 'Tổng Thu Nhập Tháng')}
-              </p>
-              <p
-                data-testid="dashboard-total-income"
-                className="text-lg sm:text-xl font-extrabold amount-display text-white leading-tight break-words mt-0.5"
-              >
-                {formatVnd(overview.monthlyIncomeVnd)}
-              </p>
-            </div>
-            <div className="text-right min-w-0">
-              <p className="text-[11px] text-slate-400 font-medium truncate">
-                {t('dashboard.totalAllocatedBudget', 'Tổng Đã Phân Bổ')}
-              </p>
-              <p
-                data-testid="dashboard-total-allocated"
-                className="text-lg sm:text-xl font-extrabold amount-display text-blue-300 leading-tight break-words mt-0.5"
-              >
-                {formatVnd(overview.totalAllocatedVnd)}
-              </p>
-            </div>
-          </div>
-
-          {/* Remaining Balance Breakdown */}
-          <div className="rounded-2xl bg-white/5 border border-white/10 p-3 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-slate-300">
-                {t('dashboard.totalAvailableBalance', 'Số Dư Khả Dụng')}
-              </span>
-              <span
-                data-testid="dashboard-total-available-balance"
-                className={`text-base sm:text-lg font-extrabold amount-display ${
-                  overview.remainingBalanceVnd < 0
-                    ? 'text-[var(--color-expense)]'
-                    : overview.remainingBalanceVnd > 0
-                      ? 'text-[var(--color-income)]'
-                      : 'text-white'
-                }`}
-              >
-                {formatSignedVnd(overview.remainingBalanceVnd)}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 pt-1.5 border-t border-white/10 text-[11px]">
-              <div className="min-w-0">
-                <span className="text-slate-400 block truncate">
-                  {t('dashboard.unallocatedAmount', 'Chưa phân bổ')}
-                </span>
-                <span
-                  data-testid="dashboard-unallocated-amount"
-                  className={`font-bold amount-display ${
-                    overview.unallocatedAmountVnd < 0 ? 'text-rose-400' : 'text-slate-200'
-                  }`}
-                >
-                  {formatSignedVnd(overview.unallocatedAmountVnd)}
-                </span>
-              </div>
-              <div className="text-right min-w-0">
-                <span className="text-slate-400 block truncate">
-                  {t('dashboard.unusedDailyBudget', 'Dư chi tiêu ngày')}
-                </span>
-                <span
-                  data-testid="dashboard-unused-daily-budget"
-                  className={`font-bold amount-display ${
-                    overview.remainingDailyBudgetVnd < 0 ? 'text-rose-400' : 'text-emerald-400'
-                  }`}
-                >
-                  {formatSignedVnd(overview.remainingDailyBudgetVnd)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Budget Allocation Progress & Actual Spending */}
-          <div className="space-y-3">
-            {/* Budget Allocation Progress */}
-            <div>
-              <div className="flex items-center justify-between text-[11px] text-slate-300 mb-1 font-medium gap-2">
-                <span className="truncate">
-                  {t('dashboard.allocationProgress', 'Phân bổ ngân sách')}:{' '}
-                  <span className="text-white font-semibold amount-display">
-                    {formatVnd(overview.totalAllocatedVnd)} / {formatVnd(overview.monthlyIncomeVnd)}
-                  </span>
-                </span>
-                <span
-                  data-testid="dashboard-allocation-percent"
-                  className={`font-bold shrink-0 ${
-                    isOverAllocated ? 'text-rose-400' : 'text-blue-300'
-                  }`}
-                >
-                  {overview.allocationPercentOfIncome}%
-                </span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800/80 p-0.5">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    isOverAllocated
-                      ? 'bg-[var(--color-expense)]'
-                      : 'bg-gradient-to-r from-blue-500 to-cyan-400'
-                  }`}
-                  style={{ width: `${allocationBarWidth}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Actual Spending */}
-            <div>
-              <div className="flex items-center justify-between text-[11px] text-slate-300 mb-1 font-medium gap-2">
-                <span className="truncate">
-                  {t('dashboard.actualSpendingLabel', 'Tổng thực chi')}:{' '}
-                  <span
-                    data-testid="dashboard-actual-spending"
-                    className="text-white font-semibold amount-display"
-                  >
-                    {formatVnd(overview.totalActualSpendingVnd)}
-                  </span>
-                </span>
-                <span
-                  data-testid="dashboard-actual-spending-percent"
-                  className={`font-bold shrink-0 ${
-                    isOverAllocatedSpending ? 'text-rose-400' : 'text-emerald-400'
-                  }`}
-                >
-                  {overview.spendingPercentOfAllocated}%
-                </span>
-              </div>
-              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-800/80 p-0.5">
-                <div
-                  className={`h-full rounded-full transition-all duration-500 ${
-                    isOverAllocatedSpending
-                      ? 'bg-[var(--color-expense)]'
-                      : 'bg-gradient-to-r from-emerald-500 to-teal-400'
-                  }`}
-                  style={{ width: `${spendingBarWidth}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Fixed Bills Summary */}
-          <div className="pt-2.5 border-t border-slate-800/80 space-y-1.5 text-xs">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-slate-300 font-medium">
-                <Receipt className="h-3.5 w-3.5 text-blue-400 shrink-0" />
-                <span>
-                  {t('dashboard.totalExcludedBills', 'Tổng hóa đơn đã đóng')}
-                  {totalBillCount > 0 ? ` (${paidBillCount}/${totalBillCount})` : ''}:
-                </span>
-              </span>
-              <span
-                data-testid="dashboard-fixed-bills-paid"
-                className="font-bold text-white amount-display shrink-0"
-              >
-                {formatVnd(overview.paidFixedBillsVnd)}
-              </span>
-            </div>
-
-            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-              <span>
-                {t('dashboard.fixedBillsAllocation', 'Phân bổ hóa đơn')}:{' '}
-                <span className="text-slate-200 font-semibold amount-display">
-                  {formatVnd(overview.fixedBillsAllocatedVnd)}
-                </span>
-              </span>
-              <span>
-                {t('dashboard.unpaidBillsLabel', 'Còn chưa đóng')}:{' '}
-                <span
-                  data-testid="dashboard-fixed-bills-unpaid"
-                  className={`font-semibold amount-display ${
-                    overview.unpaidFixedBillsVnd > 0 ? 'text-amber-300' : 'text-emerald-400'
-                  }`}
-                >
-                  {formatVnd(overview.unpaidFixedBillsVnd)}
-                </span>
-              </span>
-            </div>
-
-            {totalBillCount > 0 && (
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800/80">
-                <div
-                  className="h-full rounded-full bg-blue-400 transition-all duration-500"
-                  style={{ width: `${fixedBillsPaidPercent}%` }}
-                />
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Dynamic Safe-to-Spend Dashboard Card (Cohesive 3-Column Layout matching Expenses Daily Budget) */}
-        <div className="rounded-3xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 sm:p-5 shadow-2xs transition-colors space-y-3.5">
           {/* Card Top: Title & Status Indicator */}
           <div className="flex items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-[var(--color-text-muted)] text-[11px] min-w-0">
@@ -358,33 +132,66 @@ export function DashboardPage() {
               <span className="leading-tight">{t('dashboard.safeToSpendToday', 'Hôm nay bạn có thể tiêu')}</span>
             </div>
 
-            {/* Status Badge */}
+            {/* Status Badge: On Track / Warning / Over Budget */}
             <span
+              data-testid="dashboard-daily-status-badge"
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${
-                dynamicBudget.isOnTrack
-                  ? 'bg-[var(--color-income-soft)] text-[var(--color-income)] border border-[var(--color-income-border)]'
-                  : 'bg-[var(--color-expense-soft)] text-[var(--color-expense)] border border-[var(--color-expense-border)]'
+                !dynamicBudget.isOnTrack || (startOfDayAllowance > 0 && todaySpent > startOfDayAllowance)
+                  ? 'bg-[var(--color-expense-soft)] text-[var(--color-expense)] border border-[var(--color-expense-border)]'
+                  : isDailyWarning
+                    ? 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30'
+                    : 'bg-[var(--color-income-soft)] text-[var(--color-income)] border border-[var(--color-income-border)]'
               }`}
             >
-              {dynamicBudget.isOnTrack ? (
-                <>
-                  <CheckCircle2 className="h-3 w-3 shrink-0" />
-                  <span>{t('dashboard.onTrack', 'Đúng Kế Hoạch')}</span>
-                </>
-              ) : (
+              {!dynamicBudget.isOnTrack || (startOfDayAllowance > 0 && todaySpent > startOfDayAllowance) ? (
                 <>
                   <AlertCircle className="h-3 w-3 shrink-0" />
                   <span>{t('dashboard.overBudget', 'Vượt Hạn Mức')}</span>
+                </>
+              ) : isDailyWarning ? (
+                <>
+                  <AlertTriangle className="h-3 w-3 shrink-0" />
+                  <span>{t('dashboard.approachingLimit', 'Sắp Chạm Hạn Mức')}</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 className="h-3 w-3 shrink-0" />
+                  <span>{t('dashboard.onTrack', 'Đúng Kế Hoạch')}</span>
                 </>
               )}
             </span>
           </div>
 
-          {/* Hero Safe-to-Spend Amount */}
-          <div>
-            <p className="text-3xl sm:text-4xl font-extrabold text-[var(--color-text-primary)] amount-display tracking-tight leading-none">
+          {/* Hero Safe-to-Spend Amount + Daily Spending Allowance */}
+          <div className="flex items-baseline justify-between gap-2 flex-wrap">
+            <p
+              data-testid="dashboard-safe-to-spend-amount"
+              className="text-3xl sm:text-4xl font-extrabold text-[var(--color-text-primary)] amount-display tracking-tight leading-none"
+            >
               {formatVnd(dynamicBudget.todayLimit)}
             </p>
+            <span className="text-[11px] font-semibold text-[var(--color-text-muted)]">
+              {t('dashboard.dailyAllowanceLabel', 'Hạn mức ngày')}:{' '}
+              <strong className="text-[var(--color-text-primary)] amount-display">
+                {formatVnd(startOfDayAllowance)}
+              </strong>
+            </span>
+          </div>
+
+          {/* Daily Progress relative to Daily Allowance */}
+          <div className="space-y-1">
+            <div className="h-2 w-full rounded-full bg-[var(--color-bg-subtle)] overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  !dynamicBudget.isOnTrack || todaySpent > startOfDayAllowance
+                    ? 'bg-[var(--color-expense)]'
+                    : isDailyWarning
+                      ? 'bg-amber-500'
+                      : 'bg-[var(--color-income)]'
+                }`}
+                style={{ width: `${dailyProgressPercent}%` }}
+              />
+            </div>
           </div>
 
           {/* Pace / Rollover Banner */}
@@ -427,7 +234,7 @@ export function DashboardPage() {
             )}
           </div>
 
-          {/* 3 Columns: Today's Spent | Remaining Monthly Budget | Remaining Days */}
+          {/* 3 Columns: Today's Spent | Remaining Daily Monthly Budget | Remaining Days */}
           <div className="grid grid-cols-3 gap-1 divide-x divide-[var(--color-border)] pt-3 border-t border-[var(--color-border)]">
             {/* Col 1: Today's Spent */}
             <div className="text-center px-1 min-w-0">
@@ -435,11 +242,11 @@ export function DashboardPage() {
                 {t('dashboard.todaySpent', 'Hôm Nay Đã Tiêu')}
               </span>
               <p className="mt-1 text-xs sm:text-base font-extrabold amount-display text-[var(--color-expense)] leading-tight whitespace-normal break-all sm:break-normal text-center">
-                {formatVnd(todayStatus?.spentVnd ?? 0)}
+                {formatVnd(todaySpent)}
               </p>
             </div>
 
-            {/* Col 2: Remaining Monthly Budget */}
+            {/* Col 2: Remaining Monthly Daily Budget */}
             <div className="text-center px-1 min-w-0">
               <span className="block text-[10px] sm:text-xs font-bold uppercase tracking-tighter text-[var(--color-text-muted)] leading-tight whitespace-normal text-center">
                 {t('dashboard.remainingMonthBudget', 'Quỹ Tháng Còn Lại')}
@@ -465,7 +272,15 @@ export function DashboardPage() {
               </p>
             </div>
           </div>
-        </div>
+        </section>
+
+        {/* SECTION 2: Ngân Sách Tháng (Monthly Budget Comprehensive Overview) */}
+        <MonthlyBudgetOverviewSection
+          overview={overview}
+          cycle={data.cycle}
+          recentTransactions={recentTransactions}
+          periodTransactionCount={periodTransactionCount}
+        />
 
         {/* Quick Actions */}
         <div className="grid grid-cols-2 gap-3">

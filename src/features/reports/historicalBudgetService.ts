@@ -77,6 +77,9 @@ export interface FixedBillReportBucket {
   id: string
   name: string
   amountVnd: number
+  allocatedVnd: number
+  paidVnd: number
+  unpaidVnd: number
   status: 'PAID' | 'UNPAID'
   paidAt: string | null
 }
@@ -95,6 +98,7 @@ export interface CategoryBudgetAllocationDetail {
   allocatedVnd: number
   actualSpentVnd: number
   remainingVnd: number
+  spendingProgressPercent: number
   /** Paid fixed bills subtotal when isFixedBills is true */
   paidBillsVnd?: number
   /** Unpaid fixed bills subtotal when isFixedBills is true */
@@ -109,6 +113,7 @@ export interface HistoricalFinancialSummary {
   payDay: number
   isOverride: boolean
   monthlyIncomeVnd: number
+  extraIncomeVnd: number
   totalAllocatedVnd: number
   totalAllocatedPercent: number
   dailyExpensesAllocatedVnd: number
@@ -598,6 +603,13 @@ export interface ComputeHistoricalSummaryInput {
   cycle: PaydayCycle
   transactions: EnrichedTransaction[]
   allRecords: CategoryRecord[]
+  /** Optional upper date bound ("YYYY-MM-DD") so current-period reports count transactions only up to today */
+  cutoffDate?: DateString
+}
+
+function calcProgressPercent(actual: number, allocated: number): number {
+  if (allocated <= 0) return actual > 0 ? 100 : 0
+  return Number(((actual / allocated) * 100).toFixed(2))
 }
 
 /**
@@ -609,17 +621,20 @@ export function computeHistoricalFinancialSummary({
   cycle,
   transactions,
   allRecords,
+  cutoffDate,
 }: ComputeHistoricalSummaryInput): HistoricalFinancialSummary {
   const incomeVnd = Math.max(0, Math.round(config.incomeVnd))
+  const effectiveEndDate =
+    cutoffDate && cutoffDate < cycle.endDate ? cutoffDate : cycle.endDate
   const allocMap = new Map<string, number>()
   for (const a of config.allocations) {
     allocMap.set(a.categoryId, Math.max(0, Number(a.allocationPercent) || 0))
   }
 
-  // Cycle-scoped records per category
+  // Cycle-scoped records per category (respecting cutoffDate when provided)
   const cycleRecordsByCategory = new Map<string, CategoryRecord[]>()
   for (const rec of allRecords) {
-    if (rec.date >= cycle.startDate && rec.date <= cycle.endDate) {
+    if (rec.date >= cycle.startDate && rec.date <= effectiveEndDate) {
       const list = cycleRecordsByCategory.get(rec.categoryId) ?? []
       list.push(rec)
       cycleRecordsByCategory.set(rec.categoryId, list)
@@ -630,9 +645,14 @@ export function computeHistoricalFinancialSummary({
   const dailyTxSpentByCat = new Map<string, number>()
   const excludedTxSpentByCat = new Map<string, number>()
   let actualDailyExpensesSpentVnd = 0
+  let extraIncomeVnd = 0
 
   for (const tx of transactions) {
-    if (tx.type === 'income') continue
+    if (cutoffDate && tx.date > cutoffDate) continue
+    if (tx.type === 'income') {
+      extraIncomeVnd += tx.amountVnd
+      continue
+    }
     if (tx.isExcludedFromDaily) {
       excludedTxSpentByCat.set(
         tx.categoryId,
@@ -655,6 +675,9 @@ export function computeHistoricalFinancialSummary({
       id: bill.id,
       name: bill.name,
       amountVnd: bill.amountVnd,
+      allocatedVnd: bill.amountVnd,
+      paidVnd: status === 'PAID' ? bill.amountVnd : 0,
+      unpaidVnd: status === 'UNPAID' ? bill.amountVnd : 0,
       status,
       paidAt,
     }
@@ -709,6 +732,7 @@ export function computeHistoricalFinancialSummary({
         allocatedVnd,
         actualSpentVnd: actualDailyExpensesSpentVnd,
         remainingVnd: allocatedVnd - actualDailyExpensesSpentVnd,
+        spendingProgressPercent: calcProgressPercent(actualDailyExpensesSpentVnd, allocatedVnd),
       })
     } else if (isFixedBills) {
       categories.push({
@@ -725,6 +749,7 @@ export function computeHistoricalFinancialSummary({
         allocatedVnd,
         actualSpentVnd: paidFixedBillsVnd,
         remainingVnd: allocatedVnd - paidFixedBillsVnd,
+        spendingProgressPercent: calcProgressPercent(paidFixedBillsVnd, allocatedVnd),
         paidBillsVnd: paidFixedBillsVnd,
         unpaidBillsVnd: unpaidFixedBillsVnd,
         billBuckets,
@@ -745,6 +770,7 @@ export function computeHistoricalFinancialSummary({
         allocatedVnd,
         actualSpentVnd: 0,
         remainingVnd: allocatedVnd,
+        spendingProgressPercent: 0,
       })
     } else {
       // Custom category
@@ -780,6 +806,7 @@ export function computeHistoricalFinancialSummary({
         allocatedVnd,
         actualSpentVnd: catSpent,
         remainingVnd: allocatedVnd - catSpent,
+        spendingProgressPercent: calcProgressPercent(catSpent, allocatedVnd),
         recordBuckets: cat.enableItemizedRecords ? catRecords : undefined,
       })
     }
@@ -848,6 +875,7 @@ export function computeHistoricalFinancialSummary({
     payDay: config.payDay,
     isOverride: config.isOverride,
     monthlyIncomeVnd: incomeVnd,
+    extraIncomeVnd,
     totalAllocatedVnd,
     totalAllocatedPercent,
     dailyExpensesAllocatedVnd,

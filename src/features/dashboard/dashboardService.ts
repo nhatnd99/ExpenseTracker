@@ -33,6 +33,7 @@ export interface DashboardData {
   dailyStatuses: DailyBudgetStatus[]
   todayStatus: DailyBudgetStatus | null
   recentTransactions: EnrichedTransaction[]
+  periodTransactionCount: number
   cycle: PaydayCycle
   totalExcludedBills: number
   transactions: Transaction[]
@@ -121,6 +122,7 @@ export async function getDashboardData(
     cycle,
     transactions: enrichedTransactions,
     allRecords,
+    cutoffDate: activeToday,
   })
 
   // Preserve Daily Expenses budget specifically for Safe-to-Spend Today & daily status calculations
@@ -169,8 +171,9 @@ export async function getDashboardData(
     isOverBudget: todaySpent > dailyBudgetVnd,
   }
 
-  // Sort descending by date, then by creation/transactionDate
-  const sortedTxs = [...enrichedTransactions].sort(compareTransactionsDesc)
+  // Sort descending by date, then by creation/transactionDate (only transactions up to activeToday)
+  const txsUpToToday = enrichedTransactions.filter((tx) => tx.date <= activeToday)
+  const sortedTxs = [...txsUpToToday].sort(compareTransactionsDesc)
   const recentTransactions: EnrichedTransaction[] = sortedTxs.slice(0, 5)
 
   return {
@@ -179,6 +182,7 @@ export async function getDashboardData(
     dailyStatuses,
     todayStatus,
     recentTransactions,
+    periodTransactionCount: txsUpToToday.length,
     cycle,
     totalExcludedBills,
     transactions,
