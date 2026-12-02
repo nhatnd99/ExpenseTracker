@@ -18,7 +18,7 @@ export function BottomNavigation() {
       className="shrink-0 z-20 w-full border-t border-[var(--color-border)] bg-[var(--color-bg-surface)]/95 backdrop-blur-md transition-colors duration-200 pb-[env(safe-area-inset-bottom,0px)]"
       aria-label="Main navigation"
     >
-      <div className="mx-auto max-w-lg">
+      <div className="mx-auto max-w-lg md:max-w-2xl">
         <ul className="flex items-stretch">
           {navItems.map(({ to, label, icon: Icon }) => {
             const isTabActive =

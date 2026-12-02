@@ -33,6 +33,7 @@ import { useSettings } from '@/context/useSettings'
 import { useDynamicBudget } from '@/features/dashboard/hooks/useDynamicBudget'
 import { CreateExpenseModal } from './components/CreateExpenseModal'
 import { ExpenseItem } from './components/ExpenseItem'
+import { TransactionDetailModal } from './components/TransactionDetailModal'
 
 export function TransactionsPage() {
   const { t, i18n } = useTranslation()
@@ -48,6 +49,7 @@ export function TransactionsPage() {
 
   // Modal states: null = closed; undefined = create new; EnrichedTransaction = edit
   const [activeTransaction, setActiveTransaction] = useState<EnrichedTransaction | null | undefined>(null)
+  const [detailTransaction, setDetailTransaction] = useState<EnrichedTransaction | null>(null)
   const isModalOpen = activeTransaction !== null
 
   // Reload transactions and daily budget meta for the specified date
@@ -307,13 +309,10 @@ export function TransactionsPage() {
 
             {/* Date Center Info & Native Date Picker Trigger */}
             <div className="relative flex-1 text-center px-1 min-w-0">
-              <label htmlFor="daily-date-picker" className="cursor-pointer group flex flex-col items-center justify-center">
-                <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-[var(--color-primary)] group-hover:underline truncate max-w-full">
-                  <CalendarIcon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="capitalize truncate">{formattedDateTitle}</span>
-                </div>
-                <span className="text-[10px] text-[var(--color-text-muted)] mt-0.5 font-mono">
-                  {selectedDate}
+              <label htmlFor="daily-date-picker" className="cursor-pointer group flex items-center justify-center gap-1.5">
+                <CalendarIcon className="h-3.5 w-3.5 text-[var(--color-primary)] shrink-0" />
+                <span className="text-xs font-bold text-[var(--color-text-primary)] group-hover:text-[var(--color-primary)] capitalize truncate">
+                  {formattedDateTitle}
                 </span>
               </label>
               <input
@@ -436,36 +435,19 @@ export function TransactionsPage() {
             </div>
           </div>
 
-          {/* Progress Bar (Visual budget burn rate) */}
+          {/* Compact Progress Bar */}
           {(effectiveDailyLimit > 0 || totalDailySpent > 0) && (
-            <div className="space-y-1.5 pt-1 border-t border-[var(--color-border)]">
-              <div className="flex items-center justify-between text-[10px] font-semibold text-[var(--color-text-muted)]">
-                <span>
-                  {isOverBudget || rawSpentPercent > 100
-                    ? `100% (${formatVnd(totalDailySpent)})`
-                    : t('transactions.spentPercent', {
-                        percent: rawSpentPercent,
-                        defaultValue: `Đã chi ${rawSpentPercent}%`,
-                      })}
-                </span>
-                <span className={isOverBudget ? 'text-[var(--color-expense)] font-bold' : ''}>
-                  {isOverBudget || rawSpentPercent > 100
-                    ? t('transactions.overBudget', 'Vượt hạn mức')
-                    : `${Math.max(0, 100 - rawSpentPercent)}% ${t('common.remaining', 'còn lại')}`}
-                </span>
-              </div>
-              <div className="h-2 w-full rounded-full bg-[var(--color-bg-subtle)] overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    isOverBudget
-                      ? 'bg-[var(--color-expense)]'
-                      : rawSpentPercent > 85
-                        ? 'bg-[var(--color-warning)]'
-                        : 'bg-[var(--color-income)]'
-                  }`}
-                  style={{ width: `${progressPercent}%` }}
-                />
-              </div>
+            <div className="h-1.5 w-full rounded-full bg-[var(--color-bg-subtle)] overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  isOverBudget
+                    ? 'bg-[var(--color-expense)]'
+                    : rawSpentPercent > 85
+                      ? 'bg-[var(--color-warning)]'
+                      : 'bg-[var(--color-income)]'
+                }`}
+                style={{ width: `${progressPercent}%` }}
+              />
             </div>
           )}
 
@@ -670,13 +652,21 @@ export function TransactionsPage() {
                 <ExpenseItem
                   key={tx.id}
                   expense={tx}
-                  onClick={setActiveTransaction}
+                  onClick={setDetailTransaction}
                 />
               ))
             )}
           </div>
         )}
       </div>
+
+      {/* Transaction Detail Modal (Default click opens full info + Edit / Delete) */}
+      <TransactionDetailModal
+        transaction={detailTransaction}
+        onClose={() => setDetailTransaction(null)}
+        onEdit={(tx) => setActiveTransaction(tx)}
+        onDelete={handleDelete}
+      />
 
       {/* Mobile-first Create & Update Expense Modal */}
       {isModalOpen && (

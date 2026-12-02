@@ -110,19 +110,24 @@ describe('ReportsPage Historical Monthly Financial Report & Calendar Integration
     expect(screen.getByTestId('report-period-range').textContent).toContain('November 18, 2026')
     expect(screen.getByTestId('historical-period-badge')).toBeDefined()
 
-    // Monthly Financial Summary displays Income (11.5M), Total Allocated (11.5M), Remaining Balance (+675k)
+    // Monthly Financial Summary displays Income (11.5M), Total Allocated (11.5M), Actual Spending (8M), Remaining Balance (+675k)
     expect(screen.getByTestId('historical-summary-income').textContent).toContain('11.500.000')
     expect(screen.getByTestId('historical-summary-allocated').textContent).toContain('11.500.000')
+    expect(screen.getByTestId('historical-total-actual-spending').textContent).toContain('8.000.000')
     expect(screen.getByTestId('historical-summary-remaining').textContent).toContain('675.000')
 
-    // Reused Historical Budget Plan renders Fixed Bills & lets user expand buckets (Paid vs Unpaid)
+    // Clicking Summary opens BudgetSummaryDetailModal
+    fireEvent.click(screen.getByTestId('historical-summary-income'))
+    expect(screen.getByTestId('budget-summary-detail-modal')).toBeDefined()
+    fireEvent.click(screen.getAllByRole('button', { name: /Cancel|Close/i })[0])
+
+    // Compact Historical Budget Plan opens BudgetCategoryDetailModal on category click (showing Paid & Unpaid Fixed Bills)
     expect(screen.getByTestId('historical-budget-plan')).toBeDefined()
-    fireEvent.click(screen.getByTestId('historical-fixed-bills-toggle'))
+    fireEvent.click(screen.getByTestId('historical-cat-row-cat-fixed'))
+    expect(screen.getByTestId('budget-category-detail-modal')).toBeDefined()
     expect(screen.getByText('Apartment Rent')).toBeDefined()
     expect(screen.getByText('Water Bill')).toBeDefined()
-
-    // Spending Analysis renders Total Actual Spending = 4.5M daily + 3.5M paid rent = 8,000,000
-    expect(screen.getByTestId('historical-total-actual-spending').textContent).toContain('8.000.000')
+    fireEvent.click(screen.getAllByRole('button', { name: /Cancel|Close/i })[0])
 
     // Existing Calendar remains rendered below and interactive (clicking Day 25 opens DayDetailModal)
     const day25Button = screen.getAllByRole('button').find((btn) => btn.textContent?.startsWith('25'))

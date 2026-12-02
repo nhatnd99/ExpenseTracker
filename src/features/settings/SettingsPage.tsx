@@ -585,21 +585,22 @@ export function SettingsPage() {
 
                 {/* 4. Budget Allocation Categories List */}
                 <div className="space-y-3 pt-1">
-                  {/* ===================================================
-                      CATEGORY 1: Daily Expenses (Mandatory Default)
-                      =================================================== */}
-                  <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3.5 space-y-2.5 box-border">
-                    <div className="flex items-center justify-between gap-2.5 sm:gap-3 w-full">
-                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                        <div className="p-1 shrink-0 text-[var(--color-text-muted)]" title={t('plan.defaultLocked', 'Hạng mục mặc định')}>
-                          <Lock className="h-3.5 w-3.5" />
-                        </div>
-                        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--color-bg-surface)] text-sm shadow-2xs shrink-0 text-[var(--color-primary)]">
+                  {/* CATEGORY 1: Daily Expenses */}
+                  <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3 space-y-1.5 box-border">
+                    <div className="flex items-center justify-between gap-2.5 w-full">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <Lock className="h-3.5 w-3.5 text-[var(--color-text-muted)] shrink-0" />
+                        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--color-bg-surface)] text-sm shrink-0 text-[var(--color-primary)]">
                           <CategoryIconRenderer icon="🛒" size={16} />
                         </span>
-                        <span className="font-bold text-xs text-[var(--color-text-primary)] min-w-0 flex-1 whitespace-normal break-words">
-                          {t('plan.cat_expenses', 'Chi Tiêu Hàng Ngày (Daily Expenses)')}
-                        </span>
+                        <div className="min-w-0 flex-1">
+                          <span className="font-semibold text-xs text-[var(--color-text-primary)] block truncate">
+                            {t('plan.cat_expenses', 'Chi Tiêu Hàng Ngày')}
+                          </span>
+                          <span className="font-bold text-xs text-[var(--color-text-secondary)] amount-display">
+                            {formatVnd(dailyExpensesAmount)}
+                          </span>
+                        </div>
                       </div>
 
                       <PercentageInput
@@ -608,21 +609,9 @@ export function SettingsPage() {
                         ariaLabel="Daily Expenses Percent"
                       />
                     </div>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-[var(--color-border)]/60 text-xs">
-                      <span className="text-[11px] text-[var(--color-text-muted)]">
-                        {t('plan.allocatedAmount', 'Số tiền phân bổ')}:
-                      </span>
-                      <span className="font-bold text-xs text-[var(--color-text-primary)] amount-display">
-                        {formatVnd(dailyExpensesAmount)}
-                      </span>
-                    </div>
                   </div>
 
-                  {/* ===================================================
-                      CATEGORY 2: Fixed Bills (Mandatory Default - CLICKABLE)
-                      Layout identical, clickable to open ManageFixedBillsModal
-                      =================================================== */}
+                  {/* CATEGORY 2: Fixed Bills (Click to open ManageFixedBillsModal) */}
                   <div
                     role="button"
                     tabIndex={0}
@@ -632,23 +621,25 @@ export function SettingsPage() {
                         setIsFixedBillsModalOpen(true)
                       }
                     }}
-                    className="rounded-2xl border-2 border-[var(--color-primary)]/30 bg-[var(--color-bg-surface)] p-3.5 space-y-2.5 box-border cursor-pointer hover:border-[var(--color-primary)] transition-all active:scale-[0.99] shadow-2xs group"
+                    className="rounded-2xl border border-[var(--color-primary)]/30 bg-[var(--color-bg-surface)] p-3 box-border cursor-pointer hover:border-[var(--color-primary)] transition-all active:scale-[0.99] group"
                   >
-                    <div className="flex items-center justify-between gap-2.5 sm:gap-3 w-full">
-                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                        <div className="p-1 shrink-0 text-[var(--color-text-muted)]" title={t('plan.defaultLocked', 'Hạng mục mặc định')}>
-                          <Lock className="h-3.5 w-3.5" />
-                        </div>
-                        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] text-sm shadow-2xs shrink-0 text-[var(--color-primary)]">
+                    <div className="flex items-center justify-between gap-2.5 w-full">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <Lock className="h-3.5 w-3.5 text-[var(--color-text-muted)] shrink-0" />
+                        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--color-primary-soft)] shrink-0 text-[var(--color-primary)]">
                           <Receipt className="h-4 w-4" />
                         </span>
-                        <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
-                          <span className="font-bold text-xs text-[var(--color-text-primary)] whitespace-normal break-words group-hover:text-[var(--color-primary)] transition-colors">
-                            {t('plan.cat_fixed', 'Hóa Đơn Cố Định (Fixed Bills)')}
-                          </span>
-                          <span className="text-[10px] font-semibold text-[var(--color-primary)] bg-[var(--color-primary-soft)] px-1.5 py-0.5 rounded-md shrink-0 border border-[var(--color-primary)]/20 inline-flex items-center gap-0.5">
-                            <Settings2 className="h-3 w-3" />
-                            <span>{fixedBills.length} {t('settings.billsCountUnit', 'khoản')}</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-xs text-[var(--color-text-primary)] group-hover:text-[var(--color-primary)] transition-colors truncate">
+                              {t('plan.cat_fixed', 'Hóa Đơn Cố Định')}
+                            </span>
+                            <span className="text-[10px] font-semibold text-[var(--color-primary)] bg-[var(--color-primary-soft)] px-1.5 py-0.5 rounded-md shrink-0">
+                              {fixedBills.length} {t('settings.billsCountUnit', 'khoản')}
+                            </span>
+                          </div>
+                          <span className="font-bold text-xs text-[var(--color-text-secondary)] amount-display">
+                            {formatVnd(fixedBillsTotalVnd)}
                           </span>
                         </div>
                       </div>
@@ -659,33 +650,24 @@ export function SettingsPage() {
                         ariaLabel="Fixed Bills Percent"
                       />
                     </div>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-[var(--color-border)]/60 text-xs">
-                      <span className="text-[11px] text-[var(--color-primary)] group-hover:underline flex items-center gap-1">
-                        <span>{t('plan.clickToManageBills', 'Chạm để sửa chi tiết các khoản')}</span>
-                        <span>→</span>
-                      </span>
-                      <span className="font-bold text-xs text-[var(--color-text-primary)] amount-display">
-                        {formatVnd(fixedBillsTotalVnd)}
-                      </span>
-                    </div>
                   </div>
 
-                  {/* ===================================================
-                      CATEGORY 3: Savings (Mandatory Default - Fixed Pos 3)
-                      =================================================== */}
-                  <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3.5 space-y-2.5 box-border">
-                    <div className="flex items-center justify-between gap-2.5 sm:gap-3 w-full">
-                      <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                        <div className="p-1 shrink-0 text-[var(--color-text-muted)]" title={t('plan.defaultLocked', 'Hạng mục mặc định')}>
-                          <Lock className="h-3.5 w-3.5" />
-                        </div>
-                        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--color-bg-surface)] text-sm shadow-2xs shrink-0 text-[var(--color-primary)]">
+                  {/* CATEGORY 3: Savings */}
+                  <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3 box-border">
+                    <div className="flex items-center justify-between gap-2.5 w-full">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <Lock className="h-3.5 w-3.5 text-[var(--color-text-muted)] shrink-0" />
+                        <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--color-bg-surface)] text-sm shrink-0 text-[var(--color-primary)]">
                           <CategoryIconRenderer icon="🏦" size={16} />
                         </span>
-                        <span className="font-bold text-xs text-[var(--color-text-primary)] min-w-0 flex-1 whitespace-normal break-words">
-                          {t('plan.cat_savings', 'Tiết Kiệm (Savings)')}
-                        </span>
+                        <div className="min-w-0 flex-1">
+                          <span className="font-semibold text-xs text-[var(--color-text-primary)] block truncate">
+                            {t('plan.cat_savings', 'Tiết Kiệm')}
+                          </span>
+                          <span className="font-bold text-xs text-[var(--color-text-secondary)] amount-display">
+                            {formatVnd(savingsAmount)}
+                          </span>
+                        </div>
                       </div>
 
                       <PercentageInput
@@ -694,20 +676,9 @@ export function SettingsPage() {
                         ariaLabel="Savings Percent"
                       />
                     </div>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-[var(--color-border)]/60 text-xs">
-                      <span className="text-[11px] text-[var(--color-text-muted)]">
-                        {t('plan.allocatedAmount', 'Số tiền phân bổ')}:
-                      </span>
-                      <span className="font-bold text-xs text-[var(--color-text-primary)] amount-display">
-                        {formatVnd(savingsAmount)}
-                      </span>
-                    </div>
                   </div>
 
-                  {/* ===================================================
-                      CATEGORY 4+: Custom Categories (Sorted strictly by Display Order)
-                      =================================================== */}
+                  {/* CATEGORY 4+: Custom Categories */}
                   {(() => {
                     const customCatsSorted = [...allCategories]
                       .filter((c) => !isBaseBudgetCategory(c.id))
@@ -722,29 +693,43 @@ export function SettingsPage() {
                         <div
                           key={item.id}
                           data-testid={`budget-plan-custom-item-${item.id}`}
-                          className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3.5 space-y-2.5 box-border transition-colors hover:border-[var(--color-border-focused)]/50"
+                          className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3 box-border transition-colors hover:border-[var(--color-border-focused)]/50"
                         >
-                          <div className="flex items-center justify-between gap-2.5 sm:gap-3 w-full">
-                            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                              <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--color-bg-surface)] text-sm shadow-2xs shrink-0 text-[var(--color-primary)]">
+                          <div className="flex items-center justify-between gap-2.5 w-full">
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                              <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-[var(--color-bg-surface)] text-sm shrink-0 text-[var(--color-primary)]">
                                 <CategoryIconRenderer icon={item.icon} size={16} />
                               </span>
-                              <div className="flex items-center gap-2 min-w-0 flex-1">
-                                <input
-                                  type="text"
-                                  value={item.name}
-                                  onChange={(e) => updateCustomItemName(item.id, e.target.value)}
-                                  className="font-bold text-xs text-[var(--color-text-primary)] bg-transparent border-b border-transparent focus:border-[var(--color-border-focused)] focus:outline-none min-w-0 flex-1 truncate"
-                                  placeholder={t('plan.categoryNamePlaceholder', 'Tên danh mục')}
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => removeCustomItem(item.id)}
-                                  className="p-1 text-[var(--color-text-muted)] hover:text-[var(--color-expense)] cursor-pointer rounded-lg hover:bg-[var(--color-expense-soft)] transition-colors shrink-0"
-                                  title={t('plan.deleteCategory', 'Xóa danh mục')}
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <input
+                                    type="text"
+                                    value={item.name}
+                                    onChange={(e) => updateCustomItemName(item.id, e.target.value)}
+                                    className="font-semibold text-xs text-[var(--color-text-primary)] bg-transparent border-b border-transparent focus:border-[var(--color-border-focused)] focus:outline-none min-w-0 flex-1 truncate"
+                                    placeholder={t('plan.categoryNamePlaceholder', 'Tên danh mục')}
+                                  />
+                                  {catDef?.enableItemizedRecords && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedRecordCategory(catDef)}
+                                      className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[var(--color-primary-soft)] text-[var(--color-primary)] cursor-pointer shrink-0"
+                                    >
+                                      {t('records.itemsUnit', 'khoản')}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => removeCustomItem(item.id)}
+                                    className="p-1 text-[var(--color-text-muted)] hover:text-[var(--color-expense)] cursor-pointer rounded-lg shrink-0"
+                                    title={t('plan.deleteCategory', 'Xóa danh mục')}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                                <span className="font-bold text-xs text-[var(--color-text-secondary)] amount-display">
+                                  {formatVnd(itemAllocated)}
+                                </span>
                               </div>
                             </div>
 
@@ -753,26 +738,6 @@ export function SettingsPage() {
                               onChange={(val) => setCustomItemPercent(item.id, val)}
                               ariaLabel={`${item.name} percent`}
                             />
-                          </div>
-
-                          <div className="flex items-center justify-between pt-2 border-t border-[var(--color-border)]/60 text-xs">
-                            {catDef?.enableItemizedRecords ? (
-                              <button
-                                type="button"
-                                onClick={() => setSelectedRecordCategory(catDef)}
-                                className="text-[11px] text-[var(--color-primary)] hover:underline flex items-center gap-1 cursor-pointer"
-                              >
-                                <span>{t('records.clickToManage', 'Chạm để sửa chi tiết các khoản')}</span>
-                                <span>→</span>
-                              </button>
-                            ) : (
-                              <span className="text-[11px] text-[var(--color-text-muted)]">
-                                {t('plan.allocatedAmount', 'Số tiền phân bổ')}:
-                              </span>
-                            )}
-                            <span className="font-bold text-xs text-[var(--color-text-primary)] amount-display">
-                              {formatVnd(itemAllocated)}
-                            </span>
                           </div>
                         </div>
                       )
@@ -797,35 +762,30 @@ export function SettingsPage() {
                                 setSelectedRecordCategory(cat)
                               }
                             }}
-                            className="rounded-2xl border-2 border-purple-500/30 bg-[var(--color-bg-surface)] p-3.5 space-y-2.5 box-border cursor-pointer hover:border-purple-500 transition-all active:scale-[0.99] shadow-2xs group"
+                            className="rounded-2xl border border-purple-500/30 bg-[var(--color-bg-surface)] p-3 box-border cursor-pointer hover:border-purple-500 transition-all active:scale-[0.99] group"
                           >
-                            <div className="flex items-center justify-between gap-2.5 sm:gap-3 w-full">
-                              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
-                                <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-purple-500/15 text-sm shadow-2xs shrink-0 text-purple-600 dark:text-purple-400">
+                            <div className="flex items-center justify-between gap-2.5 w-full">
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
+                                <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-purple-500/15 text-sm shrink-0 text-purple-600 dark:text-purple-400">
                                   <CategoryIconRenderer icon={cat.icon || 'Layers'} size={16} />
                                 </span>
-                                <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
-                                  <span className="font-bold text-xs text-[var(--color-text-primary)] whitespace-normal break-words group-hover:text-purple-600 dark:group-hover:text-purple-400 transition-colors">
-                                    {cat.name}
-                                  </span>
-                                  <span className="text-[10px] font-semibold text-purple-600 dark:text-purple-400 bg-purple-500/15 px-1.5 py-0.5 rounded-md shrink-0 border border-purple-500/20 inline-flex items-center gap-0.5">
-                                    <span>{catRecords.length} {t('records.itemsUnit', 'khoản')}</span>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-semibold text-xs text-[var(--color-text-primary)] truncate">
+                                      {cat.name}
+                                    </span>
+                                    <span className="text-[10px] font-semibold text-purple-600 dark:text-purple-400 bg-purple-500/10 px-1.5 py-0.5 rounded-md shrink-0">
+                                      {catRecords.length} {t('records.itemsUnit', 'khoản')}
+                                    </span>
+                                  </div>
+                                  <span className="font-bold text-xs text-[var(--color-text-primary)] amount-display">
+                                    {formatVnd(catTotal)}
                                   </span>
                                 </div>
                               </div>
 
-                              <span className="text-[11px] font-bold text-purple-600 dark:text-purple-400 bg-purple-500/10 px-2 py-1 rounded-xl border border-purple-500/20 shrink-0">
+                              <span className="text-[10px] font-semibold text-purple-600 dark:text-purple-400 bg-purple-500/10 px-2 py-0.5 rounded-full shrink-0">
                                 {t('transactions.excludedBadge', 'Tách riêng')}
-                              </span>
-                            </div>
-
-                            <div className="flex items-center justify-between pt-2 border-t border-[var(--color-border)]/60 text-xs">
-                              <span className="text-[11px] text-purple-600 dark:text-purple-400 group-hover:underline flex items-center gap-1">
-                                <span>{t('records.clickToManage', 'Chạm để sửa chi tiết các khoản')}</span>
-                                <span>→</span>
-                              </span>
-                              <span className="font-bold text-xs text-[var(--color-text-primary)] amount-display">
-                                {formatVnd(catTotal)}
                               </span>
                             </div>
                           </div>,
@@ -932,9 +892,6 @@ export function SettingsPage() {
                 <h2 className="text-xs font-bold text-[var(--color-text-primary)] leading-tight truncate">
                   {t('settings.compactPayday', 'Ngày Bắt Đầu Chu Kỳ (Payday)')}
                 </h2>
-                <p className="text-[10px] text-[var(--color-text-muted)] truncate font-mono">
-                  {t('settings.dayOption', { day: payDay })} {t('settings.defaultPaydayNotice', '(Mặc định: ngày 1)')}
-                </p>
               </div>
             </div>
 

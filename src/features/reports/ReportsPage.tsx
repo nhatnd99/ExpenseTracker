@@ -40,7 +40,6 @@ import type { CalendarDayData } from './types'
 import { DayDetailModal } from './components/DayDetailModal'
 import { HistoricalFinancialSummaryCard } from './components/HistoricalFinancialSummaryCard'
 import { HistoricalBudgetPlanSection } from './components/HistoricalBudgetPlanSection'
-import { HistoricalSpendingAnalysisSection } from './components/HistoricalSpendingAnalysisSection'
 import { EditHistoricalBudgetModal } from './components/EditHistoricalBudgetModal'
 
 export function ReportsPage() {
@@ -341,17 +340,18 @@ export function ReportsPage() {
           <>
             {data.isHistorical && data.historicalSummary ? (
               <>
-                {/* Section 2: Historical Monthly Financial Summary */}
-                <HistoricalFinancialSummaryCard summary={data.historicalSummary} />
-
-                {/* Section 3: Historical Monthly Budget Plan (Reused Settings Layout, Read-Only + Override) */}
-                <HistoricalBudgetPlanSection
+                {/* Section 2: Minimalist Monthly Financial Summary (Click for breakdown modal) */}
+                <HistoricalFinancialSummaryCard
                   summary={data.historicalSummary}
-                  onEditHistoricalBudget={() => setIsEditHistoricalModalOpen(true)}
+                  periodLabel={periodLabel.range || periodLabel.title}
                 />
 
-                {/* Section 4: Spending Analysis (Budget vs Actual) */}
-                <HistoricalSpendingAnalysisSection summary={data.historicalSummary} />
+                {/* Section 3: Compact Monthly Budget Categories (Click any category for detail modal) */}
+                <HistoricalBudgetPlanSection
+                  summary={data.historicalSummary}
+                  transactions={data.transactions}
+                  onEditHistoricalBudget={() => setIsEditHistoricalModalOpen(true)}
+                />
               </>
             ) : (
               /* Current Ongoing Cycle: Existing Summary & Progress Status Board */

@@ -111,7 +111,7 @@ describe('DashboardPage - Detailed Current Month Financial Overview', () => {
     vi.spyOn(categoryRepository, 'findAll').mockResolvedValue([])
   })
 
-  it('displays Safe-to-Spend first, followed by Monthly Budget Overview with Allocation Overview, Expandable Category/Bucket details, and Financial Activity', async () => {
+  it('shows minimalist Safe-to-Spend & Monthly Budget by default and reveals full details via interactive modals', async () => {
     render(
       <MemoryRouter>
         <SettingsProvider>
@@ -125,7 +125,7 @@ describe('DashboardPage - Detailed Current Month Financial Overview', () => {
       expect(screen.getByTestId('dashboard-monthly-budget-card')).toBeDefined()
     })
 
-    // Section order: Safe-to-Spend Today appears BEFORE Monthly Budget section in the DOM
+    // Section order: Safe-to-Spend Today appears BEFORE Monthly Budget section
     const safeSection = screen.getByTestId('dashboard-safe-to-spend-section')
     const monthlySection = screen.getByTestId('dashboard-monthly-budget-card')
     expect(Boolean(safeSection.compareDocumentPosition(monthlySection) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true)
@@ -134,41 +134,50 @@ describe('DashboardPage - Detailed Current Month Financial Overview', () => {
     expect(screen.getByTestId('dashboard-safe-to-spend-amount').textContent).toContain('250.000')
     expect(screen.getByTestId('dashboard-daily-status-badge')).toBeDefined()
 
+    // Click Safe-to-Spend section -> opens SafeToSpendDetailModal with calculation & daily allowance
+    fireEvent.click(safeSection)
+    expect(screen.getByTestId('safe-to-spend-detail-modal')).toBeDefined()
+    expect(screen.getByText('Daily Allowance')).toBeDefined()
+    fireEvent.click(within(screen.getByTestId('safe-to-spend-detail-modal')).getByRole('button', { name: /Cancel|Close/i }))
+    expect(screen.queryByTestId('safe-to-spend-detail-modal')).toBeNull()
+
     // Reporting period matches Payday = 19 (19/11 – 18/12)
     expect(screen.getByTestId('dashboard-reporting-period').textContent).toBe('19/11 – 18/12')
 
-    // Subsection A: Financial Summary
+    // Minimalist 2x2 Summary Grid (Label + Amount)
     expect(screen.getByTestId('dashboard-total-income').textContent).toContain('11.500.000')
     expect(screen.getByTestId('dashboard-total-allocated').textContent).toContain('11.500.000')
-    expect(screen.getByTestId('dashboard-allocation-percent').textContent).toBe('100%')
-    expect(screen.getByTestId('dashboard-unallocated-amount').textContent).toContain('0')
-    expect(screen.getByTestId('dashboard-unused-daily-budget').textContent).toContain('4.500.000')
-    expect(screen.getByTestId('dashboard-total-available-balance').textContent).toContain('4.500.000')
-    // Actual spending = 675k daily + 3M paid bill + 250k tracked education record = 3,925,000
     expect(screen.getByTestId('dashboard-actual-spending').textContent).toContain('3.925.000')
+    expect(screen.getByTestId('dashboard-total-available-balance').textContent).toContain('4.500.000')
 
-    // Subsection B: Budget Allocation Overview
-    expect(screen.getByTestId('dashboard-allocation-overview')).toBeDefined()
+    // Detailed formula breakdown is hidden by default until user clicks Summary -> opens BudgetSummaryDetailModal
+    expect(screen.queryByTestId('budget-summary-detail-modal')).toBeNull()
+    fireEvent.click(screen.getByTestId('dashboard-total-available-balance'))
+    const summaryModal = screen.getByTestId('budget-summary-detail-modal')
+    expect(summaryModal).toBeDefined()
+    expect(within(summaryModal).getByText('Unallocated Amount')).toBeDefined()
+    expect(within(summaryModal).getByText('Unused Daily Budget')).toBeDefined()
+    fireEvent.click(within(summaryModal).getByRole('button', { name: /Cancel|Close/i }))
 
-    // Subsection C: Expandable Category & Bucket Breakdown
+    // Dynamic Compact Category Rows (no buckets expanded on default view)
     expect(screen.getByTestId('dashboard-category-breakdown')).toBeDefined()
-    expect(screen.queryByTestId('dashboard-fixed-bills-buckets')).toBeNull()
+    expect(screen.queryByTestId('detail-modal-fixed-bills-list')).toBeNull()
 
-    // Expand Fixed Bills to see Rent (Paid) and Internet (Unpaid)
-    fireEvent.click(screen.getByTestId('dashboard-expand-cat-fixed'))
-    expect(screen.getByTestId('dashboard-fixed-bills-buckets')).toBeDefined()
-    expect(screen.getByText('Rent')).toBeDefined()
-    expect(screen.getByText('Internet')).toBeDefined()
+    // Click Fixed Bills category row -> opens BudgetCategoryDetailModal with Rent (Paid) & Internet (Unpaid)
+    fireEvent.click(screen.getByTestId('dashboard-cat-row-cat-fixed'))
+    const fixedModal = screen.getByTestId('budget-category-detail-modal')
+    expect(within(fixedModal).getByText('Rent')).toBeDefined()
+    expect(within(fixedModal).getByText('Internet')).toBeDefined()
+    fireEvent.click(within(fixedModal).getByRole('button', { name: /Cancel|Close/i }))
 
-    // Expand Custom Category Education to see its bucket item
-    fireEvent.click(screen.getByTestId('dashboard-expand-cat-custom-edu'))
-    const eduBuckets = screen.getByTestId('dashboard-buckets-cat-custom-edu')
-    expect(eduBuckets).toBeDefined()
-    expect(within(eduBuckets).getByText('TypeScript Book')).toBeDefined()
+    // Click Custom Category Education row -> opens BudgetCategoryDetailModal with TypeScript Book bucket
+    fireEvent.click(screen.getByTestId('dashboard-cat-row-cat-custom-edu'))
+    const eduModal = screen.getByTestId('budget-category-detail-modal')
+    expect(within(eduModal).getByTestId('detail-modal-record-buckets')).toBeDefined()
+    expect(within(eduModal).getByText('TypeScript Book')).toBeDefined()
+    fireEvent.click(within(eduModal).getByRole('button', { name: /Cancel|Close/i }))
 
-    // Subsection D: Financial Activity + Preserved Quick Actions
-    expect(screen.getByTestId('dashboard-financial-activity')).toBeDefined()
-    expect(screen.getByText('Weekly groceries')).toBeDefined()
+    // Quick Actions remain preserved
     expect(screen.getByText('Add Expense')).toBeDefined()
     expect(screen.getByText('Manage Budget')).toBeDefined()
   })
